@@ -356,23 +356,6 @@ public sealed class RetailSimulator(string connectionString, int days = 120)
     private void SeedComplaints(SqlConnection cn, int[] storeIds, int[] customerIds,
                                 List<(DateOnly Day, int StoreIndex, VariantSim Variant)> unmet)
     {
-        string[] sizeTemplates =
-        [
-            "{0} mağazasına {1} için gittim, {2} beden yokmuş. İki haftadır bekliyorum hâlâ gelmedi.",
-            "{1} ürününü çok beğendim ama {2} bedeni {0} mağazasında bulamadım. Başka mağazadan getirtmek mümkün mü?",
-            "{0} mağazasındaki çalışan {1} için {2} bedenin depoda da kalmadığını söyledi. Gelince haber verir misiniz?",
-            "Her hafta {0} mağazasına uğruyorum, {1} {2} beden bir türlü gelmiyor. Büyük bedenleri neden az gönderiyorsunuz?",
-        ];
-        string[] otherTemplates =
-        [
-            "Hediye kartımı kasada kullanmak istedim, bakiyesi sıfır görünüyor.",
-            "İade ettiğim ürünün ücreti 15 gündür kartıma yatmadı.",
-            "Siparişim 10 gündür kargoya verilmedi, müşteri hizmetlerine ulaşamıyorum.",
-            "Aldığım gömlek ilk yıkamada çekti, iade almıyorlar.",
-            "Doğum günü indirimim hesabıma tanımlanmadı.",
-            "Online siparişte yanlış beden gönderildi.",
-        ];
-
         var table = NewTable(("ReceivedAt", typeof(DateTime)), ("Source", typeof(string)), ("CustomerId", typeof(int)),
                              ("StoreId", typeof(int)), ("Body", typeof(string)));
         string[] sources = ["CallCenter", "Web", "Social"];
@@ -380,14 +363,14 @@ public sealed class RetailSimulator(string connectionString, int days = 120)
         // Sample across the whole period, not just the first days
         foreach (var u in unmet.OrderBy(_ => _rng.Next()).Take(260))
         {
-            var text = string.Format(Pick(sizeTemplates), ReferenceData.Stores[u.StoreIndex].Name, u.Variant.Product.Name,
+            var text = string.Format(Pick(ComplaintTexts.SizeUnavailable), ReferenceData.Stores[u.StoreIndex].Name, u.Variant.Product.Name,
                                      ReferenceData.Sizes[u.Variant.SizeIndex]);
             table.Rows.Add(RandomTime(u.Day.AddDays(_rng.Next(0, 3)).ToDateTime(TimeOnly.MinValue)), Pick(sources),
                            customerIds[_rng.Next(customerIds.Length)], storeIds[u.StoreIndex], text);
         }
         for (var i = 0; i < 180; i++)
             table.Rows.Add(RandomTime(Start.AddDays(_rng.Next(days)).ToDateTime(TimeOnly.MinValue)), Pick(sources),
-                           customerIds[_rng.Next(customerIds.Length)], DBNull.Value, Pick(otherTemplates));
+                           customerIds[_rng.Next(customerIds.Length)], DBNull.Value, Pick(ComplaintTexts.Other));
 
         BulkWriter.Write(cn, "cx.CustomerComplaint", table);
     }

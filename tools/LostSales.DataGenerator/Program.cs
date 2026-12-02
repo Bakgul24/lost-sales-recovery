@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using LostSales.DataGenerator;
+using LostSales.DataGenerator.Live;
 using LostSales.DataGenerator.Seed;
 using LostSales.Infrastructure.Data;
 using Microsoft.Data.SqlClient;
@@ -8,6 +9,9 @@ using Microsoft.Data.SqlClient;
 //   dotnet run --project tools/LostSales.DataGenerator -- migrate
 //   dotnet run --project tools/LostSales.DataGenerator -- seed [days]
 //   dotnet run --project tools/LostSales.DataGenerator -- reset [days]   (drop DB, migrate, seed)
+//   dotnet run --project tools/LostSales.DataGenerator -- stream [minutes] (play the next business day live, default 3 min)
+
+Console.OutputEncoding = System.Text.Encoding.UTF8;
 
 var command = args.FirstOrDefault() ?? "help";
 var days = args.Length > 1 && int.TryParse(args[1], out var d) ? d : 120;
@@ -27,8 +31,16 @@ switch (command)
         DatabaseMigrator.Run(cs);
         new RetailSimulator(cs, days).Run();
         break;
+    case "stream":
+    {
+        var minutes = args.Length > 1 && double.TryParse(args[1], System.Globalization.CultureInfo.InvariantCulture, out var m) ? m : 3;
+        using var cts = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+        await new LiveEventStream(cs, minutes).RunAsync(cts.Token);
+        break;
+    }
     default:
-        Console.WriteLine("Commands: migrate | seed [days] | reset [days]");
+        Console.WriteLine("Commands: migrate | seed [days] | reset [days] | stream [minutes]");
         return 1;
 }
 
