@@ -29,8 +29,8 @@ the size was missing, and they silently left. This project makes that invisible 
 | Database | SQL Server 2022 (ERP-like schema, analytical views, Row-Level Security) |
 | AI | Claude API via `Microsoft.Extensions.AI` (provider-agnostic) |
 | Automation | n8n workflows (scheduling, approval, win-back) |
-| Event simulator | Node.js (e-commerce / analytics events) |
-| Dashboard | Blazor Server |
+| Data & live simulator | .NET console: 120-day history plus a live trading day (sales, stockouts, online signals, complaints) |
+| Dashboard | Blazor Server, hand-made SVG charts, Leaflet store map, light/dark themes |
 | Reporting | QuestPDF weekly executive report |
 | Quality | xUnit, LLM evaluation set, GitHub Actions CI |
 
@@ -44,14 +44,34 @@ src/
   LostSales.Worker/          Nightly detection jobs
   LostSales.Web/             Blazor dashboard
 tools/
-  LostSales.DataGenerator/   Synthetic retail data with hidden scenarios
+  LostSales.DataGenerator/   Synthetic history with hidden scenarios + live event stream
 tests/
   LostSales.Tests/
 database/                    SQL schema, views, security
-simulator/                   Node.js event simulator
 n8n/                         Exported n8n workflows
 docs/                        Architecture and user guides
 ```
+
+## Quick start
+
+Requires the .NET 9 SDK and Docker.
+
+```bash
+cp .env.example .env                                   # set MSSQL_SA_PASSWORD
+docker compose up -d sqlserver
+dotnet run --project tools/LostSales.DataGenerator -- reset     # schema + 120 days of history (~20 s)
+dotnet run --project src/LostSales.Api                          # http://localhost:5080/scalar
+dotnet run --project src/LostSales.Web                          # http://localhost:5090
+```
+
+Play the next business day live (10:00-22:00 compressed into a few minutes) and watch stockouts and lost sales appear:
+
+```bash
+dotnet run --project tools/LostSales.DataGenerator -- stream 3
+```
+
+Then press **Tespiti şimdi çalıştır** on the dashboard (or `POST /api/detection/run`) to turn the day's signals into transfer recommendations.
+An Anthropic API key (`ANTHROPIC_API_KEY` env var or `Ai:ApiKey`) is optional: without it, explanations and complaint classification fall back to templates and keyword rules.
 
 ## Disclaimer
 
