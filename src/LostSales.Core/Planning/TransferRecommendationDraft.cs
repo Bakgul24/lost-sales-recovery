@@ -17,5 +17,8 @@ public sealed record TransferRecommendationDraft
 
     public required decimal TransferCost { get; init; }
     public required decimal PriorityScore { get; init; }
+
+    /// <summary>Horizon (weeks) over which <see cref="ExpectedRevenue"/> is expected to be sold.</summary>
+    public decimal SellWindowWeeks { get; init; } = 3m;
     public bool IsCrossRegion => From.RegionCode != To.RegionCode;
 }

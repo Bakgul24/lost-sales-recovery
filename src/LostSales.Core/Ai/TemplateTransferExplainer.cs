@@ -1,9 +1,16 @@
 using System.Globalization;
 using LostSales.Core.Planning;
+using static LostSales.Core.Ai.TransferWording;
 
 namespace LostSales.Core.Ai;
 
 /// <summary>Deterministic, zero-cost explanation. Used beyond the LLM budget and as a fallback.</summary>
+/// <example>
+/// İzmir Karşıyaka mağazasında bu ürün 14 gündür stokta yok; normalde ayda yaklaşık 3 adet satıyor.
+/// Adana Seyhan mağazasında 2 adet var ve son haftalarda hiç satılmamış.
+/// 1 mont gönderilirse önümüzdeki 3 haftada tahminen 7.199 TL satış getirir (adet fiyatı 7.199 TL);
+/// ürün ve 60 TL taşıma maliyeti düşülünce kâra katkısı 4.403 TL.
+/// </example>
 public sealed class TemplateTransferExplainer : ITransferExplainer
 {
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
@@ -15,15 +22,11 @@ public sealed class TemplateTransferExplainer : ITransferExplainer
     {
         var to = d.To;
         var from = d.From;
-        var stockout = to.OnHandQty == 0
-            ? $"{to.StoreName} mağazasında son 14 günün {to.StockoutDays14} gününde stok yok"
-            : $"{to.StoreName} mağazasında sadece {to.OnHandQty} adet kaldı";
-        var donorCover = from.WeeksOfCover is { } w ? $"{w.ToString("0", Tr)} haftalık" : "satışı durmuş";
 
         return string.Create(Tr,
-            $"{stockout}; günlük talep {to.AvgDailyDemand:0.#} adet. " +
-            $"{from.StoreName} mağazasında {from.OnHandQty} adet {donorCover} stok bekliyor. " +
-            $"{d.Qty} adet transfer ile tahmini {d.ExpectedRevenue:N0} TL ciro kurtarılır " +
-            $"(transfer maliyeti {d.TransferCost:N0} TL, net katkı {d.ExpectedNetBenefit:N0} TL).");
+            $"{to.StoreName} mağazasında {ShortagePhrase(to)}; normalde {DemandPhrase(to)} satıyor. " +
+            $"{from.StoreName} mağazasında {from.OnHandQty} adet var ve {DonorPhrase(from)}. " +
+            $"{d.Qty} {ProductNoun(to.ProductName)} gönderilirse önümüzdeki {Weeks(d)} haftada tahminen {d.ExpectedRevenue:N0} TL satış getirir " +
+            $"(adet fiyatı {to.RetailPrice:N0} TL); ürün ve {d.TransferCost:N0} TL taşıma maliyeti düşülünce kâra katkısı {d.ExpectedNetBenefit:N0} TL.");
     }
 }

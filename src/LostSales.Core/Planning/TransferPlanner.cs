@@ -110,6 +110,7 @@ public sealed class TransferPlanner(TransferPlannerOptions? options = null)
             ExpectedNetBenefit = netBenefit,
             TransferCost = cost,
             PriorityScore = priority,
+            SellWindowWeeks = _o.TargetWeeksOfCover,
         };
     }
 }

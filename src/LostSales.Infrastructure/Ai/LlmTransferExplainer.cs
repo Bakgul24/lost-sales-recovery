@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace LostSales.Infrastructure.Ai;
 
 /// <summary>
-/// Asks the LLM to turn the planner's numbers into a 2-3 sentence explanation a store manager can
+/// Asks the LLM to turn the planner's numbers into a short plain-Turkish explanation a store manager can
 /// approve with confidence. All figures come from the planner; the model only writes, it never decides.
 /// </summary>
 public sealed class LlmTransferExplainer(IChatClient chat, AiOptions options, ILogger<LlmTransferExplainer> logger)
@@ -18,11 +18,17 @@ public sealed class LlmTransferExplainer(IChatClient chat, AiOptions options, IL
         Görevin: mağazalar arası transfer önerisini, onaylayacak mağaza müdürü için 2-3 cümlede Türkçe açıklamak.
 
         Kurallar:
-        - SADECE verilen rakamları kullan. Yeni rakam, yüzde veya tahmin uydurma.
-        - Önce sorunu (kaçan satış), sonra çözümü (transfer), sonra kazancı söyle.
+        - SADECE verilen rakam ve ifadeleri kullan. Yeni rakam, yüzde veya hesap uydurma.
+        - Sıra: önce sorun (alıcı mağazada ne kadar süredir stok yok, normalde ne kadar satıyor),
+          sonra neden verici mağaza (kaç adet var, neden fazla), sonra kazanç.
+        - Talebi verilen haftalık/aylık ifadeyle söyle; "günlük 0,1 adet" gibi günlük ondalık sayı yazma.
+        - Gönderilecek miktarı ürün türüyle söyle ("1 mont gönderilirse"), tek başına "1 adet transfer" yazma.
+        - Satış tutarını tahmin olarak ve süresiyle ver ("önümüzdeki 3 haftada tahminen ... TL satış"),
+          yanında adet fiyatını belirt. "Kurtarılır" gibi kesin ifadeler kullanma.
+        - Net katkıyı "ürün ve taşıma maliyeti düşülünce kâra katkısı" diye açıkla; ciro ile karıştırma.
         - Para birimini "TL" yaz, binlik ayırıcı nokta olsun (örn. 12.500 TL).
-        - Samimi ama profesyonel ol. Emoji, madde işareti, başlık kullanma.
-        - En fazla 60 kelime.
+        - Sade ve profesyonel ol. Emoji, madde işareti, başlık kullanma.
+        - En fazla 70 kelime.
         """;
 
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
@@ -51,10 +57,11 @@ public sealed class LlmTransferExplainer(IChatClient chat, AiOptions options, IL
     }
 
     internal static string BuildFacts(TransferRecommendationDraft d) => string.Create(Tr, $"""
-        Ürün: {d.To.ProductName} ({d.To.ProductCode}), beden {d.To.SizeCode}, etiket fiyatı {d.To.RetailPrice:N0} TL
-        Alıcı mağaza: {d.To.StoreName} | stok {d.To.OnHandQty} adet | günlük talep {d.To.AvgDailyDemand:0.##} adet | son 14 günde stoksuz gün: {d.To.StockoutDays14}
-        Verici mağaza: {d.From.StoreName} | stok {d.From.OnHandQty} adet | günlük talep {d.From.AvgDailyDemand:0.##} adet | stok yeterliliği: {(d.From.WeeksOfCover is { } w ? w.ToString("0.#", Tr) + " hafta" : "satış yok")}
-        Önerilen transfer: {d.Qty} adet ({(d.IsCrossRegion ? "bölgeler arası" : "aynı bölge içi")})
-        Beklenen ciro: {d.ExpectedRevenue:N0} TL | transfer maliyeti: {d.TransferCost:N0} TL | net katkı: {d.ExpectedNetBenefit:N0} TL
+        Ürün: {d.To.ProductName} ({d.To.ProductCode}), beden {d.To.SizeCode}, ürün türü: {TransferWording.ProductNoun(d.To.ProductName)}, adet fiyatı {d.To.RetailPrice:N0} TL
+        Alıcı mağaza: {d.To.StoreName} | durum: {TransferWording.ShortagePhrase(d.To)} | normal satış: {TransferWording.DemandPhrase(d.To)}
+        Verici mağaza: {d.From.StoreName} | stok {d.From.OnHandQty} adet | {TransferWording.DonorPhrase(d.From)}
+        Önerilen transfer: {d.Qty} {TransferWording.ProductNoun(d.To.ProductName)} ({(d.IsCrossRegion ? "bölgeler arası" : "aynı bölge içi")})
+        Satış süresi: önümüzdeki {TransferWording.Weeks(d)} hafta
+        Tahmini satış: {d.ExpectedRevenue:N0} TL | taşıma maliyeti: {d.TransferCost:N0} TL | ürün ve taşıma maliyeti düşülünce kâra katkı: {d.ExpectedNetBenefit:N0} TL
         """);
 }
