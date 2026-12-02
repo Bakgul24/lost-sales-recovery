@@ -73,6 +73,17 @@ public sealed class ApiClient(HttpClient http, UserSession session)
             : (null, res.StatusCode == System.Net.HttpStatusCode.Forbidden ? "Sadece genel merkez kullanıcıları çalıştırabilir." : $"Hata ({(int)res.StatusCode})");
     }
 
+    /// <summary>Weekly executive report PDF for the current user's scope. Returns null when no detection run exists.</summary>
+    public async Task<(byte[] Pdf, string FileName)?> WeeklyReport(CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, "api/reports/weekly");
+        req.Headers.Add("X-User", session.UserName);
+        using var res = await http.SendAsync(req, ct);
+        if (!res.IsSuccessStatusCode) return null;
+        var name = res.Content.Headers.ContentDisposition?.FileNameStar ?? res.Content.Headers.ContentDisposition?.FileName ?? "haftalik-rapor.pdf";
+        return (await res.Content.ReadAsByteArrayAsync(ct), name.Trim('"'));
+    }
+
     public async Task<(TriageResultDto? Result, string? Error)> ClassifyComplaints(CancellationToken ct = default)
     {
         using var res = await Post("api/complaints/classify?limit=500", null, ct);

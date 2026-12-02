@@ -13,6 +13,7 @@
     </div>
     <div class="actions">
         @if (_message is not null) { <span class="scope-chip">@_message</span> }
+        <a class="btn" href="@($"reports/weekly?user={Uri.EscapeDataString(Session.UserName)}")" target="_blank" rel="noopener">Haftalık rapor (PDF)</a>
         <button class="btn primary" disabled="@_running" @onclick="RunDetection">@(_running ? "Çalışıyor…" : "Tespiti şimdi çalıştır")</button>
     </div>
 </div>

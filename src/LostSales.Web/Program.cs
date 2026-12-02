@@ -24,4 +24,14 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
+// Plain HTTP download (outside the Blazor circuit): proxies the API's PDF under the user picked in the header
+app.MapGet("/reports/weekly", async (string? user, UserSession session, ApiClient api, CancellationToken ct) =>
+{
+    if (user is not null && !System.Text.RegularExpressions.Regex.IsMatch(user, "^[a-z0-9._-]{1,50}$"))
+        return Results.BadRequest();
+    session.Switch(user ?? "hq.admin");
+    var report = await api.WeeklyReport(ct);
+    return report is { } r ? Results.File(r.Pdf, "application/pdf", r.FileName) : Results.NotFound();
+});
+
 app.Run();

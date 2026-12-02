@@ -487,3 +487,5 @@ $RECYCLE.BIN/
 .env
 *.local.json
 
+# Generated weekly PDF reports
+reports/

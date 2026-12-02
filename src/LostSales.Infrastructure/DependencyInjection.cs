@@ -4,6 +4,7 @@ using LostSales.Core.Detection;
 using LostSales.Core.Planning;
 using LostSales.Infrastructure.Ai;
 using LostSales.Infrastructure.Data;
+using LostSales.Infrastructure.Reporting;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +26,7 @@ public static class DependencyInjection
         services.AddSingleton<RecommendationStore>();
         services.AddSingleton<ComplaintTriage>();
         services.AddSingleton<UserDirectory>();
+        services.AddSingleton<WeeklyReportQueries>();
 
         services.AddSingleton(config.GetSection("Planner").Get<TransferPlannerOptions>() ?? new TransferPlannerOptions());
         services.AddSingleton<TransferPlanner>();

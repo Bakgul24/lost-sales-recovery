@@ -1,4 +1,6 @@
 using LostSales.Core.Detection;
+using LostSales.Infrastructure.Data;
+using LostSales.Infrastructure.Reporting;
 
 namespace LostSales.Worker;
 
@@ -9,11 +11,21 @@ public sealed class WorkerOptions
 
     /// <summary>Run once immediately and exit (CI, demos, manual backfills).</summary>
     public bool RunOnce { get; init; }
+
+    /// <summary>After the nightly run on this day, the weekly executive report is written as PDF.</summary>
+    public DayOfWeek WeeklyReportDay { get; init; } = DayOfWeek.Monday;
+
+    /// <summary>Folder for generated reports (relative paths resolve against the working directory).</summary>
+    public string ReportDirectory { get; init; } = "reports";
 }
 
-/// <summary>Nightly lost sales detection. n8n can also trigger runs on demand through the API.</summary>
+/// <summary>
+/// Nightly lost sales detection, plus the weekly executive report on <see cref="WorkerOptions.WeeklyReportDay"/>.
+/// Runs can also be triggered on demand through the API.
+/// </summary>
 public sealed class NightlyDetectionWorker(
-    DetectionService detection, WorkerOptions options, IHostApplicationLifetime lifetime, ILogger<NightlyDetectionWorker> logger)
+    DetectionService detection, WeeklyReportQueries reports, WorkerOptions options,
+    IHostApplicationLifetime lifetime, ILogger<NightlyDetectionWorker> logger)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -21,6 +33,7 @@ public sealed class NightlyDetectionWorker(
         if (options.RunOnce)
         {
             await RunSafelyAsync(stoppingToken);
+            await WriteWeeklyReportAsync(stoppingToken);
             lifetime.StopApplication();
             return;
         }
@@ -31,6 +44,8 @@ public sealed class NightlyDetectionWorker(
             logger.LogInformation("Next detection run in {Delay:hh\\:mm}", delay);
             await Task.Delay(delay, stoppingToken);
             await RunSafelyAsync(stoppingToken);
+            if (DateTime.Now.DayOfWeek == options.WeeklyReportDay)
+                await WriteWeeklyReportAsync(stoppingToken);
         }
     }
 
@@ -44,6 +59,24 @@ public sealed class NightlyDetectionWorker(
         {
             // Already logged and recorded on the run; keep the worker alive for tomorrow
             logger.LogError(ex, "Nightly detection failed");
+        }
+    }
+
+    private async Task WriteWeeklyReportAsync(CancellationToken ct)
+    {
+        try
+        {
+            var report = await reports.BuildAsync(UserContext.System, "Genel Merkez · tüm mağazalar", ct);
+            if (report is null) return;
+
+            Directory.CreateDirectory(options.ReportDirectory);
+            var path = Path.Combine(options.ReportDirectory, $"kacan-ciro-haftalik-{report.WeekEnd:yyyy-MM-dd}.pdf");
+            await File.WriteAllBytesAsync(path, WeeklyReportDocument.Render(report), ct);
+            logger.LogInformation("Weekly report written to {Path}", Path.GetFullPath(path));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Weekly report failed");
         }
     }
 

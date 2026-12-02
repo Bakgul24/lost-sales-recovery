@@ -87,7 +87,7 @@ select, .btn {
   border: 1px solid var(--border); background: var(--surface); color: var(--text);
   border-radius: 2px; padding: 7px 12px; font-size: 13px;
 }
-.btn { cursor: pointer; font-weight: 500; }
+.btn { cursor: pointer; font-weight: 500; text-decoration: none; display: inline-block; }
 .btn:hover { background: var(--surface-2); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; text-transform: uppercase; letter-spacing: .08em; font-size: 12px; padding: 9px 16px; }
 .btn.primary:hover { opacity: .88; }
