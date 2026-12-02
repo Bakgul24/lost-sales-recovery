@@ -1,43 +1,74 @@
+using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using LostSales.Core.Detection;
 using LostSales.Core.ReadModels;
+using Microsoft.AspNetCore.Components.Authorization;
 
 namespace LostSales.Web.Services;
 
-/// <summary>Selected demo user for this browser session (Blazor circuit). Drives the X-User header.</summary>
-public sealed class UserSession
-{
-    public string UserName { get; private set; } = "hq.admin";
-    public event Action? Changed;
+public sealed record TriageResultDto(int Processed, int ByLlm, Dictionary<string, int> ByCategory);
+public sealed record LoginUserDto(string UserName, string FullName, string Role);
+public sealed record LoginResultDto(string AccessToken, DateTime ExpiresAt, LoginUserDto User);
 
-    public void Switch(string userName)
+/// <summary>The API rejected the token (expired, or the API's signing key changed). The user has to sign in again.</summary>
+public sealed class ApiUnauthorizedException() : Exception("API token rejected");
+
+/// <summary>Claim names the dashboard stores in its sign-in cookie.</summary>
+public static class WebClaims
+{
+    public const string AccessToken = "access_token";
+    public const string FullName = "full_name";
+}
+
+/// <summary>
+/// Finds the signed-in user's API token. Inside a Blazor circuit it comes from the authentication state;
+/// in plain HTTP endpoints (sign-in, PDF download) from the current request.
+/// </summary>
+public sealed class TokenSource(AuthenticationStateProvider authState, IHttpContextAccessor http)
+{
+    public async Task<string?> GetAsync()
     {
-        if (userName == UserName) return;
-        UserName = userName;
-        Changed?.Invoke();
+        ClaimsPrincipal? user;
+        try { user = (await authState.GetAuthenticationStateAsync()).User; }
+        catch (InvalidOperationException) { user = http.HttpContext?.User; }   // outside a component render
+        return user?.FindFirst(WebClaims.AccessToken)?.Value;
     }
 }
 
-public sealed record AppUserDto(int UserId, string UserName, string FullName, string Role);
-public sealed record TriageResultDto(int Processed, int ByLlm, Dictionary<string, int> ByCategory);
-
 /// <summary>Typed client for the Lost Sales Recovery API. The dashboard never talks to the database directly.</summary>
-public sealed class ApiClient(HttpClient http, UserSession session)
+public sealed class ApiClient(HttpClient http, TokenSource tokens)
 {
+    private async Task<HttpResponseMessage> Send(HttpMethod method, string url, object? body, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(method, url);
+        if (body is not null) req.Content = JsonContent.Create(body);
+        if (await tokens.GetAsync() is { } token) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var res = await http.SendAsync(req, ct);
+        if (res.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            res.Dispose();
+            throw new ApiUnauthorizedException();
+        }
+        return res;
+    }
+
     private async Task<T> Get<T>(string url, CancellationToken ct)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        req.Headers.Add("X-User", session.UserName);
-        using var res = await http.SendAsync(req, ct);
+        using var res = await Send(HttpMethod.Get, url, null, ct);
         res.EnsureSuccessStatusCode();
         return (await res.Content.ReadFromJsonAsync<T>(ct))!;
     }
 
-    private async Task<HttpResponseMessage> Post(string url, object? body, CancellationToken ct)
+    /// <summary>Sign-in. Returns the token, or the HTTP status on failure (401 wrong credentials, 429 too many attempts).</summary>
+    public async Task<(LoginResultDto? Result, HttpStatusCode Status)> Login(string userName, string password, CancellationToken ct = default)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body ?? new { }) };
-        req.Headers.Add("X-User", session.UserName);
-        return await http.SendAsync(req, ct);
+        using var res = await http.PostAsJsonAsync("api/auth/login", new { userName, password }, ct);
+        return res.IsSuccessStatusCode
+            ? (await res.Content.ReadFromJsonAsync<LoginResultDto>(ct), res.StatusCode)
+            : (null, res.StatusCode);
     }
 
     public Task<DashboardSummary> Summary(CancellationToken ct = default) => Get<DashboardSummary>("api/dashboard/summary", ct);
@@ -51,34 +82,31 @@ public sealed class ApiClient(HttpClient http, UserSession session)
     public Task<List<DemandGap>> DemandGaps(int top, CancellationToken ct = default) => Get<List<DemandGap>>($"api/insights/demand-gaps?top={top}", ct);
     public Task<List<AiUsageByFeature>> AiUsage(int days, CancellationToken ct = default) => Get<List<AiUsageByFeature>>($"api/ai/usage?days={days}", ct);
     public Task<List<DetectionRunView>> Runs(CancellationToken ct = default) => Get<List<DetectionRunView>>("api/detection/runs?top=10", ct);
-    public Task<List<AppUserDto>> Users(CancellationToken ct = default) => Get<List<AppUserDto>>("api/users", ct);
 
     /// <returns>null on success, otherwise a user-facing error message.</returns>
     public async Task<string?> Decide(int id, bool approve, CancellationToken ct = default)
     {
-        using var res = await Post($"api/recommendations/{id}/{(approve ? "approve" : "reject")}", null, ct);
+        using var res = await Send(HttpMethod.Post, $"api/recommendations/{id}/{(approve ? "approve" : "reject")}", new { }, ct);
         return res.IsSuccessStatusCode ? null : res.StatusCode switch
         {
-            System.Net.HttpStatusCode.Conflict => "Bu öneri zaten karara bağlanmış.",
-            System.Net.HttpStatusCode.NotFound => "Bu öneri üzerinde yetkiniz yok.",
+            HttpStatusCode.Conflict => "Bu öneri zaten karara bağlanmış.",
+            HttpStatusCode.NotFound => "Bu öneri üzerinde yetkiniz yok.",
             _ => $"İşlem başarısız ({(int)res.StatusCode}).",
         };
     }
 
     public async Task<(DetectionResult? Result, string? Error)> RunDetection(CancellationToken ct = default)
     {
-        using var res = await Post("api/detection/run", null, ct);
+        using var res = await Send(HttpMethod.Post, "api/detection/run", new { }, ct);
         return res.IsSuccessStatusCode
             ? (await res.Content.ReadFromJsonAsync<DetectionResult>(ct), null)
-            : (null, res.StatusCode == System.Net.HttpStatusCode.Forbidden ? "Sadece genel merkez kullanıcıları çalıştırabilir." : $"Hata ({(int)res.StatusCode})");
+            : (null, res.StatusCode == HttpStatusCode.Forbidden ? "Sadece genel merkez kullanıcıları çalıştırabilir." : $"Hata ({(int)res.StatusCode})");
     }
 
-    /// <summary>Weekly executive report PDF for the current user's scope. Returns null when no detection run exists.</summary>
+    /// <summary>Weekly executive report PDF for the signed-in user's scope. Returns null when no detection run exists.</summary>
     public async Task<(byte[] Pdf, string FileName)?> WeeklyReport(CancellationToken ct = default)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Get, "api/reports/weekly");
-        req.Headers.Add("X-User", session.UserName);
-        using var res = await http.SendAsync(req, ct);
+        using var res = await Send(HttpMethod.Get, "api/reports/weekly", null, ct);
         if (!res.IsSuccessStatusCode) return null;
         var name = res.Content.Headers.ContentDisposition?.FileNameStar ?? res.Content.Headers.ContentDisposition?.FileName ?? "haftalik-rapor.pdf";
         return (await res.Content.ReadAsByteArrayAsync(ct), name.Trim('"'));
@@ -86,9 +114,9 @@ public sealed class ApiClient(HttpClient http, UserSession session)
 
     public async Task<(TriageResultDto? Result, string? Error)> ClassifyComplaints(CancellationToken ct = default)
     {
-        using var res = await Post("api/complaints/classify?limit=500", null, ct);
+        using var res = await Send(HttpMethod.Post, "api/complaints/classify?limit=500", new { }, ct);
         return res.IsSuccessStatusCode
             ? (await res.Content.ReadFromJsonAsync<TriageResultDto>(ct), null)
-            : (null, res.StatusCode == System.Net.HttpStatusCode.Forbidden ? "Sadece genel merkez kullanıcıları çalıştırabilir." : $"Hata ({(int)res.StatusCode})");
+            : (null, res.StatusCode == HttpStatusCode.Forbidden ? "Sadece genel merkez kullanıcıları çalıştırabilir." : $"Hata ({(int)res.StatusCode})");
     }
 }

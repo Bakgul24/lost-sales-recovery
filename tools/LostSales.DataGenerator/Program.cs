@@ -10,6 +10,7 @@ using Microsoft.Data.SqlClient;
 //   dotnet run --project tools/LostSales.DataGenerator -- seed [days]
 //   dotnet run --project tools/LostSales.DataGenerator -- reset [days]   (drop DB, migrate, seed)
 //   dotnet run --project tools/LostSales.DataGenerator -- stream [minutes] (play the next business day live, default 3 min)
+//   dotnet run --project tools/LostSales.DataGenerator -- demo-passwords  (set the demo password on existing users)
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
@@ -31,6 +32,13 @@ switch (command)
         DatabaseMigrator.Run(cs);
         new RetailSimulator(cs, days).Run();
         break;
+    case "demo-passwords":
+    {
+        using var cn = new SqlConnection(cs);
+        cn.Open();
+        Console.WriteLine($"Demo password set for {RetailSimulator.SetDemoPasswords(cn)} users");
+        break;
+    }
     case "stream":
     {
         var minutes = args.Length > 1 && double.TryParse(args[1], System.Globalization.CultureInfo.InvariantCulture, out var m) ? m : 3;
@@ -40,7 +48,7 @@ switch (command)
         break;
     }
     default:
-        Console.WriteLine("Commands: migrate | seed [days] | reset [days] | stream [minutes]");
+        Console.WriteLine("Commands: migrate | seed [days] | reset [days] | stream [minutes] | demo-passwords");
         return 1;
 }
 

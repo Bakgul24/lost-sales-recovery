@@ -1,0 +1,57 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout Layout.LoginLayout
+
+<PageTitle>Giriş · Kaçan Ciro Kurtarma</PageTitle>
+
+<section class="login-card">
+    <div class="brand">
+        <strong>Kaçan Ciro Kurtarma</strong>
+        <span>Lost Sales Recovery</span>
+    </div>
+    <h1>Giriş yap</h1>
+    <p class="muted">Her kullanıcı yalnızca yetkili olduğu mağazaların verisini görür.</p>
+
+    @if (Error == "rate")
+    {
+        <p class="login-error" role="alert">Çok fazla deneme yapıldı. Bir dakika sonra tekrar deneyin.</p>
+    }
+    else if (Error is not null)
+    {
+        <p class="login-error" role="alert">Kullanıcı adı veya parola hatalı.</p>
+    }
+    else if (Expired)
+    {
+        <p class="login-note" role="status">Oturumunuzun süresi doldu, lütfen tekrar giriş yapın.</p>
+    }
+
+    <form method="post" action="account/login" data-enhance="false">
+        <AntiforgeryToken />
+        <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+        <label for="userName">Kullanıcı adı</label>
+        <input id="userName" name="userName" autocomplete="username" required autofocus maxlength="50" />
+        <label for="password">Parola</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200" />
+        <button class="btn primary" type="submit">Giriş</button>
+    </form>
+
+    <details class="demo-accounts">
+        <summary>Demo hesapları</summary>
+        <p>Tüm hesapların parolası: <code>Demo2026!</code></p>
+        <table>
+            <tr><td><code>hq.admin</code></td><td>Genel merkez · tüm mağazalar</td></tr>
+            <tr><td><code>bolge.icanadolu</code></td><td>Bölge müdürü · İç Anadolu</td></tr>
+            <tr><td><code>magaza.kizilay</code></td><td>Mağaza müdürü · Ankara Kızılay</td></tr>
+            <tr><td><code>magaza.kadikoy</code></td><td>Mağaza müdürü · İstanbul Kadıköy</td></tr>
+        </table>
+    </details>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")] private string? Error { get; set; }
+    [SupplyParameterFromQuery(Name = "expired")] private string? ExpiredFlag { get; set; }
+    [SupplyParameterFromQuery(Name = "ReturnUrl")] private string? ReturnUrl { get; set; }
+
+    private bool Expired => ExpiredFlag == "1";
+}

@@ -178,6 +178,16 @@ public sealed class RetailSimulator(string connectionString, int days = 120)
         return cn.Query<int>("SELECT CustomerId FROM retail.Customer").ToArray();
     }
 
+    /// <summary>Gives every demo account the demo password (hashed). Safe to run on an existing database.</summary>
+    public static int SetDemoPasswords(SqlConnection cn)
+    {
+        var users = cn.Query<int>("SELECT UserId FROM security.AppUser").ToList();
+        foreach (var id in users)
+            cn.Execute("UPDATE security.AppUser SET PasswordHash = @hash WHERE UserId = @id",
+                       new { id, hash = LostSales.Core.Security.PasswordHasher.Hash(ReferenceData.DemoPassword) });
+        return users.Count;
+    }
+
     private static void SeedUsers(SqlConnection cn, int[] storeIds)
     {
         int StoreId(string code) => storeIds[Array.FindIndex(ReferenceData.Stores, s => s.Code == code)];
@@ -190,6 +200,8 @@ public sealed class RetailSimulator(string connectionString, int days = 120)
               ('magaza.kadikoy',  N'İstanbul Kadıköy Mağaza Müdürü','StoreManager');
             """);
         var ids = cn.Query<(string, int)>("SELECT UserName, UserId FROM security.AppUser").ToDictionary(x => x.Item1, x => x.Item2);
+
+        SetDemoPasswords(cn);
 
         foreach (var s in ReferenceData.Stores.Where(s => s.RegionCode == "ICA"))
             cn.Execute("INSERT security.UserStoreAccess VALUES (@u, @s)", new { u = ids["bolge.icanadolu"], s = StoreId(s.Code) });

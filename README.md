@@ -72,7 +72,7 @@ flowchart LR
     D["DetectionService<br/>usp_DetectLostSales + TransferPlanner"] --> A
     D --> LLM["Claude via IChatClient<br/>MeteredChatClient logs cost"]
     API --> Q["Dashboard / report queries<br/>Dapper"] --> A
-    Web["Blazor Server dashboard"] -->|"HTTP + X-User"| API
+    Web["Blazor Server dashboard"] -->|"HTTP + JWT"| API
     API --> PDF["QuestPDF weekly report"]
     S -.filters every query by SESSION_CONTEXT.-> A
 ```
@@ -127,8 +127,12 @@ Default model: Claude Haiku 5.5.
 
 ### 4. Access control
 
-The API identifies the caller with an `X-User` header (demo users) or an `X-Api-Key` service key. The connection then
-sets `SESSION_CONTEXT` read-only, and a SQL Server **security policy** filters sales, stock, lost sales and
+Users sign in on the dashboard. The API checks the password against a salted PBKDF2 hash (5 attempts per minute per IP)
+and issues an 8-hour **JWT** with the user id and role. The dashboard keeps the token server-side in an encrypted,
+HttpOnly cookie, so browser JavaScript never sees it. Schedulers use an `X-Api-Key` service key instead. Both secrets
+(`LSR_JWT_KEY`, `LSR_SERVICE_KEY`) come from `.env` or environment variables, never from source.
+
+For every request the API takes the user id from the validated token, and the connection sets `SESSION_CONTEXT` read-only, and a SQL Server **security policy** filters sales, stock, lost sales and
 recommendations by the stores the user may see. The check lives in the database, so every query, view and the
 PDF report are scoped automatically. Customer phone and e-mail are masked for non-HQ users through `retail.vw_CustomerSafe`.
 
@@ -138,6 +142,10 @@ PDF report are scoped automatically. Customer phone and e-mail are masked for no
 | `bolge.icanadolu` | Regional manager | 8 Central Anatolia stores |
 | `magaza.kizilay` | Store manager | Ankara Kızılay |
 | `magaza.kadikoy` | Store manager | İstanbul Kadıköy |
+
+All demo accounts use the password `Demo2026!`.
+
+<img src="docs/images/login.png" alt="Sign-in page" width="480">
 
 Approving a recommendation outside your stores returns 404, deciding twice returns 409, and only head office may trigger detection (403 otherwise).
 
@@ -163,12 +171,12 @@ stockouts and lost sales as they happen.
 Requires the .NET 9 SDK and Docker.
 
 ```bash
-cp .env.example .env                                            # set MSSQL_SA_PASSWORD
+cp .env.example .env                                            # set MSSQL_SA_PASSWORD, LSR_JWT_KEY, LSR_SERVICE_KEY
 docker compose up -d sqlserver
 dotnet run --project tools/LostSales.DataGenerator -- reset     # schema + 120 days of history (~20 s)
 dotnet run --project src/LostSales.Worker -- --Worker:RunOnce=true   # first detection run + weekly PDF in reports/
 dotnet run --project src/LostSales.Api                          # http://localhost:5080/scalar
-dotnet run --project src/LostSales.Web                          # http://localhost:5090
+dotnet run --project src/LostSales.Web                          # http://localhost:5090 (sign in as hq.admin / Demo2026!)
 ```
 
 Then:
@@ -187,10 +195,12 @@ dotnet test                                                     # planner, class
 
 ## API
 
-Interactive docs: `http://localhost:5080/scalar`. Send `X-User: hq.admin` (or another demo user).
+Interactive docs: `http://localhost:5080/scalar`. Get a token from `POST /api/auth/login`
+(`{"userName":"hq.admin","password":"Demo2026!"}`) and send it as `Authorization: Bearer <token>`.
 
 | Method | Path | Purpose |
 |---|---|---|
+| POST | `/api/auth/login` · GET `/api/auth/me` | Sign in (returns a JWT) · current user |
 | GET | `/api/dashboard/summary` · `stores` · `regions` · `size-curve` · `products?top=` · `trend` | Figures of the latest detection run |
 | GET | `/api/recommendations?status=&storeId=&top=` · `/api/recommendations/{id}` | Transfer recommendations |
 | POST | `/api/recommendations/{id}/approve` · `/reject` | Decide; approval creates a transfer request |
@@ -200,7 +210,7 @@ Interactive docs: `http://localhost:5080/scalar`. Send `X-User: hq.admin` (or an
 | GET | `/api/complaints/summary` · `/api/insights/demand-gaps` | Customer voice |
 | GET | `/api/ai/usage?days=` | AI calls, tokens and cost per feature |
 | GET | `/api/reports/weekly` | Weekly executive PDF |
-| GET | `/api/users` · `/health` | Demo users, health check |
+| GET | `/api/users` · `/health` | Users (HQ only), health check |
 
 ## Tech stack
 
@@ -237,7 +247,7 @@ docs/images/                 Screenshots
 - Demand for an out-of-stock size is assumed lost, not substituted by another size or color. Real substitution would lower the estimate.
 - The live stream does not deliver stock during the day, so a streamed day looks worse than a typical historical day.
 - Recommendations are not re-checked against stock that changes after the run; approval creates a transfer request, not a shipment.
-- Demo authentication (`X-User` header) stands in for a real identity provider.
+- Sign-in uses a local user table with demo passwords shown on the login page. In production this would be Entra ID / SSO with the same user-to-store mapping.
 
 ## Disclaimer
 

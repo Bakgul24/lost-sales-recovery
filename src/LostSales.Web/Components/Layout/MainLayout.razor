@@ -1,7 +1,4 @@
-﻿@inherits LayoutComponentBase
-@implements IDisposable
-@inject UserSession Session
-@inject ApiClient Api
+@inherits LayoutComponentBase
 
 <header class="topbar">
     <div class="brand">
@@ -15,15 +12,18 @@
         <NavLink href="ai-cost">AI Maliyeti</NavLink>
     </nav>
     <button class="btn theme-toggle" type="button" onclick="lsrTheme.toggle()" title="Açık / koyu tema" aria-label="Açık / koyu tema">◐ Tema</button>
-    <div class="user-switch">
-        <label for="user">Görüntüleyen</label>
-        <select id="user" value="@Session.UserName" @onchange="OnUserChanged">
-            @foreach (var u in _users)
-            {
-                <option value="@u.UserName">@u.FullName · @Fmt.RoleName(u.Role)</option>
-            }
-        </select>
-    </div>
+    <AuthorizeView>
+        <div class="user-box">
+            <div class="who">
+                <strong>@context.User.FindFirst(WebClaims.FullName)?.Value</strong>
+                <span>@Fmt.RoleName(context.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? "") · @context.User.Identity?.Name</span>
+            </div>
+            <form method="post" action="account/logout">
+                <AntiforgeryToken />
+                <button class="btn" type="submit">Çıkış</button>
+            </form>
+        </div>
+    </AuthorizeView>
 </header>
 
 <main>
@@ -34,17 +34,3 @@
     Beklenmeyen bir hata oluştu. <a href="." class="reload">Yenile</a>
     <span class="dismiss">🗙</span>
 </div>
-
-@code {
-    private List<AppUserDto> _users = [new(0, "hq.admin", "Merkez Planlama", "HQ")];
-
-    protected override async Task OnInitializedAsync()
-    {
-        Session.Changed += Refresh;
-        try { _users = await Api.Users(); } catch { /* API down: keep default user, pages show the error */ }
-    }
-
-    private void OnUserChanged(ChangeEventArgs e) => Session.Switch(e.Value?.ToString() ?? "hq.admin");
-    private void Refresh() => InvokeAsync(StateHasChanged);
-    public void Dispose() => Session.Changed -= Refresh;
-}

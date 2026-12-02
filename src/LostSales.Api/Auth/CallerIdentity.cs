@@ -1,19 +1,21 @@
+using System.Security.Claims;
 using LostSales.Infrastructure.Data;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace LostSales.Api.Auth;
 
 /// <summary>
-/// Demo authentication, kept deliberately simple:
-///   X-Api-Key: &lt;service key&gt;   -> system identity (schedulers, integrations)
-///   X-User: &lt;user name&gt;         -> application user; SQL row-level security filters their data
-/// In production this would be replaced by Entra ID / OIDC with the same user-to-store mapping.
+/// Resolves who is calling, after JWT bearer authentication has run:
+///   Authorization: Bearer &lt;token&gt;  -> application user from POST /api/auth/login; row-level security filters their data
+///   X-Api-Key: &lt;service key&gt;        -> system identity (schedulers, integrations)
+/// Everything except the public paths below requires one of the two.
 /// </summary>
 public sealed class CallerIdentityMiddleware(RequestDelegate next, IConfiguration config)
 {
     public const string ItemKey = "lsr.caller";
-    private static readonly string[] PublicPrefixes = ["/health", "/openapi", "/scalar", "/api/users"];
+    private static readonly string[] PublicPrefixes = ["/health", "/openapi", "/scalar", "/api/auth/login"];
 
-    public async Task InvokeAsync(HttpContext http, UserDirectory users)
+    public async Task InvokeAsync(HttpContext http)
     {
         if (PublicPrefixes.Any(p => http.Request.Path.StartsWithSegments(p)))
         {
@@ -21,7 +23,7 @@ public sealed class CallerIdentityMiddleware(RequestDelegate next, IConfiguratio
             return;
         }
 
-        var serviceKey = config["Api:ServiceKey"];
+        var serviceKey = ConnectionStrings.LocalSecret("LSR_SERVICE_KEY") ?? config["Api:ServiceKey"];
         if (!string.IsNullOrEmpty(serviceKey) && http.Request.Headers["X-Api-Key"] == serviceKey)
         {
             http.Items[ItemKey] = new Caller(UserContext.System, "system", "System");
@@ -29,17 +31,20 @@ public sealed class CallerIdentityMiddleware(RequestDelegate next, IConfiguratio
             return;
         }
 
-        var userName = http.Request.Headers["X-User"].ToString();
-        var user = string.IsNullOrWhiteSpace(userName) ? null : await users.FindAsync(userName, http.RequestAborted);
-        if (user is null)
+        var principal = http.User;
+        if (principal.Identity?.IsAuthenticated == true
+            && int.TryParse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out var userId)
+            && principal.FindFirstValue(JwtRegisteredClaimNames.Name) is { } userName
+            && principal.FindFirstValue("role") is { } role)
         {
-            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await http.Response.WriteAsJsonAsync(new { error = "Send X-User (e.g. hq.admin) or X-Api-Key." });
+            http.Items[ItemKey] = new Caller(UserContext.ForUser(userId), userName, role);
+            await next(http);
             return;
         }
 
-        http.Items[ItemKey] = new Caller(UserContext.ForUser(user.UserId), user.UserName, user.Role);
-        await next(http);
+        http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        http.Response.Headers.WWWAuthenticate = "Bearer";
+        await http.Response.WriteAsJsonAsync(new { error = "Sign in with POST /api/auth/login and send Authorization: Bearer <token>." });
     }
 }
 

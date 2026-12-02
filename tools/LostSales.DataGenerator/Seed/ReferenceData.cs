@@ -18,6 +18,9 @@ public static class ReferenceData
 {
     public static readonly string[] Sizes = ["34", "36", "38", "40", "42"];
 
+    /// <summary>Shared password of the demo accounts (shown on the login page; stored only as a PBKDF2 hash).</summary>
+    public const string DemoPassword = "Demo2026!";
+
     /// <summary>Size curve HQ uses for allocation and replenishment - identical for all stores.</summary>
     public static readonly double[] HqSizeCurve = [0.10, 0.25, 0.30, 0.22, 0.13];
 

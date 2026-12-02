@@ -45,9 +45,10 @@ public sealed class OperationsController(
     public Task<IReadOnlyList<AiUsageByFeature>> AiUsage([FromQuery] int days = 30, CancellationToken ct = default) =>
         queries.GetAiUsageAsync(Math.Clamp(days, 1, 365), ct);
 
-    /// <summary>Demo users for the dashboard's user switcher.</summary>
+    /// <summary>Application users (head office only).</summary>
     [HttpGet("users")]
-    public Task<IReadOnlyList<AppUser>> Users([FromServices] UserDirectory users, CancellationToken ct) => users.ListAsync(ct);
+    public async Task<ActionResult<IReadOnlyList<AppUser>>> Users([FromServices] UserDirectory users, CancellationToken ct) =>
+        IsHqOrSystem() ? Ok(await users.ListAsync(ct)) : HqOnly();
 
     private bool IsHqOrSystem() => HttpContext.Caller() is { Role: "HQ" or "System" };
 
