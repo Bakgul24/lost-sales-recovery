@@ -2,7 +2,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LostSales.Core\LostSales.Core.csproj" />
-    <ProjectReference Include="..\LostSales.Infrastructure\LostSales.Infrastructure.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

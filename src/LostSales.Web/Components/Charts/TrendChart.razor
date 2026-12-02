@@ -1,0 +1,79 @@
+@* Single-series line + area wash with crosshair tooltip (one series: the title names it, no legend). *@
+@using System.Text.Json
+
+<div class="chart" data-line="@PointsJson">
+    <svg viewBox="0 0 @W @H" role="img" aria-label="@AriaLabel">
+        @foreach (var t in _ticks)
+        {
+            <g>
+                <line class="gridline" x1="@L" x2="@(W - R)" y1="@Y(t)" y2="@Y(t)" />
+                <text x="@(L - 8)" y="@(Y(t) + 4)" text-anchor="end">@Fmt.Money(t).Replace(" TL", "")</text>
+            </g>
+        }
+        <line class="baseline" x1="@L" x2="@(W - R)" y1="@Y(0)" y2="@Y(0)" />
+
+        @foreach (var (p, i) in Points.Select((p, i) => (p, i)).Where(x => x.i % LabelEvery == 0 || x.i == Points.Count - 1))
+        {
+            <g><text x="@X(i)" y="@(H - 6)" text-anchor="middle">@Fmt.Date(p.Date)</text></g>
+        }
+
+        @if (Points.Count > 1)
+        {
+            <g>
+                <path class="area" d="@AreaPath" />
+                <path class="line" d="@LinePath" />
+                <circle class="dot" cx="@X(Points.Count - 1)" cy="@Y(Points[^1].Value)" r="4" />
+                <text class="end-label" x="@(X(Points.Count - 1) - 6)" y="@(Y(Points[^1].Value) - 10)" text-anchor="end">@Fmt.Money(Points[^1].Value)</text>
+            </g>
+        }
+
+        <line class="crosshair" x1="0" x2="0" y1="@T" y2="@Y(0)" style="display:none" />
+        <circle class="dot hover-dot" r="4" cx="0" cy="0" style="display:none" />
+        <rect class="hit" x="@L" y="@T" width="@(W - L - R)" height="@(Y(0) - T)" />
+    </svg>
+</div>
+
+@code {
+    public sealed record Point(DateTime Date, decimal Value);
+
+    [Parameter, EditorRequired] public List<Point> Points { get; set; } = [];
+    [Parameter] public string AriaLabel { get; set; } = "";
+    [Parameter] public string ValueSuffix { get; set; } = "kaçan ciro";
+
+    private const int W = 720, H = 240, L = 56, R = 16, T = 20, B = 28;
+    private decimal _max = 1;
+    private List<decimal> _ticks = [];
+
+    private int LabelEvery => Math.Max(1, Points.Count / 6);
+
+    protected override void OnParametersSet()
+    {
+        var max = Points.Count == 0 ? 1 : Points.Max(p => p.Value);
+        var step = NiceStep(max / 4);
+        _max = Math.Max(step * 4, max);
+        _ticks = Enumerable.Range(1, 4).Select(i => step * i).Where(t => t <= _max).ToList();
+    }
+
+    private static decimal NiceStep(decimal raw)
+    {
+        if (raw <= 0) return 1;
+        var exp = Math.Pow(10, Math.Floor(Math.Log10((double)raw)));
+        var f = (double)raw / exp;
+        var nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+        return (decimal)(nice * exp);
+    }
+
+    private double X(int i) => Points.Count <= 1 ? L : L + i * (W - L - R) / (double)(Points.Count - 1);
+    private double Y(decimal v) => (H - B) - (double)(v / _max) * (H - B - T);
+
+    private string LinePath => string.Join(" ", Points.Select((p, i) => $"{(i == 0 ? "M" : "L")}{X(i):0.#},{Y(p.Value):0.#}"));
+    private string AreaPath => $"{LinePath} L{X(Points.Count - 1):0.#},{Y(0):0.#} L{X(0):0.#},{Y(0):0.#} Z";
+
+    private string PointsJson => JsonSerializer.Serialize(Points.Select((p, i) => new
+    {
+        x = Math.Round(X(i), 1),
+        y = Math.Round(Y(p.Value), 1),
+        label = $"{p.Date.ToString("d MMMM ddd", Fmt.Tr)} · {ValueSuffix}",
+        value = Fmt.MoneyFull(p.Value),
+    }));
+}

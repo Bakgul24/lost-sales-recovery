@@ -1,0 +1,34 @@
+@* Tall segmented bar: one whole (lost revenue) split by signal source. Legend names the parts. *@
+
+<div class="seg" role="img" aria-label="Kaçan cironun kaynaklara göre dağılımı">
+    @foreach (var (s, i) in Parts.Select((s, i) => (s, i)))
+    {
+        var share = Share(s.LostRevenue);
+        if (share <= 0) continue;
+        <div class="seg-part s@(i + 1) bar-mark" style="flex: @share.ToString(System.Globalization.CultureInfo.InvariantCulture) 1 0"
+             tabindex="0" data-tip="@Fmt.SourceName(s.Source)" data-tip-value="@($"{Fmt.MoneyFull(s.LostRevenue)} · {Fmt.Pct(share)}")">
+            @(share >= 12 ? Fmt.Pct(share, "0") : "")
+        </div>
+    }
+</div>
+<div class="legend">
+    @foreach (var (s, i) in Parts.Select((s, i) => (s, i)))
+    {
+        <div class="legend-row">
+            <span class="sw s@(i + 1)"></span>
+            <span>@Fmt.SourceName(s.Source)</span>
+            <span class="amt">@Fmt.Money(s.LostRevenue)</span>
+            <span class="pct">@Fmt.Pct(Share(s.LostRevenue), "0")</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SourceBreakdown> Parts { get; set; } = [];
+
+    private decimal Share(decimal v)
+    {
+        var total = Parts.Sum(p => p.LostRevenue);
+        return total == 0 ? 0 : Math.Round(v * 100 / total, 1);
+    }
+}

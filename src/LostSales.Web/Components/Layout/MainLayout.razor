@@ -1,9 +1,49 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject UserSession Session
+@inject ApiClient Api
 
-@Body
+<header class="topbar">
+    <div class="brand">
+        <strong>Kaçan Ciro Kurtarma</strong>
+        <span>Lost Sales Recovery</span>
+    </div>
+    <nav class="nav">
+        <NavLink href="" Match="NavLinkMatch.All">Genel Bakış</NavLink>
+        <NavLink href="transfers">Transfer Önerileri</NavLink>
+        <NavLink href="customer-voice">Müşteri Sesi</NavLink>
+        <NavLink href="ai-cost">AI Maliyeti</NavLink>
+    </nav>
+    <div class="user-switch">
+        <label for="user">Görüntüleyen</label>
+        <select id="user" value="@Session.UserName" @onchange="OnUserChanged">
+            @foreach (var u in _users)
+            {
+                <option value="@u.UserName">@u.FullName · @Fmt.RoleName(u.Role)</option>
+            }
+        </select>
+    </div>
+</header>
+
+<main>
+    @Body
+</main>
 
 <div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
+    Beklenmeyen bir hata oluştu. <a href="." class="reload">Yenile</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    private List<AppUserDto> _users = [new(0, "hq.admin", "Merkez Planlama", "HQ")];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += Refresh;
+        try { _users = await Api.Users(); } catch { /* API down: keep default user, pages show the error */ }
+    }
+
+    private void OnUserChanged(ChangeEventArgs e) => Session.Switch(e.Value?.ToString() ?? "hq.admin");
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Session.Changed -= Refresh;
+}

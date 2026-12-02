@@ -1,7 +1,173 @@
 ﻿@page "/"
+@inherits DashboardPage
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Genel Bakış · Kaçan Ciro Kurtarma</PageTitle>
 
-<h1>Hello, world!</h1>
+<div class="page-head">
+    <div>
+        <h1>Genel Bakış</h1>
+        @if (_summary?.PeriodStart is { } from && _summary.PeriodEnd is { } to)
+        {
+            <p>@from.ToString("d MMMM", Fmt.Tr) – @to.ToString("d MMMM yyyy", Fmt.Tr) · son tespit #@_summary.RunId</p>
+        }
+    </div>
+    <div class="actions">
+        @if (_message is not null) { <span class="scope-chip">@_message</span> }
+        <button class="btn primary" disabled="@_running" @onclick="RunDetection">@(_running ? "Çalışıyor…" : "Tespiti şimdi çalıştır")</button>
+    </div>
+</div>
 
-Welcome to your new app.
+@if (Error is not null) { <div class="error-box">@Error</div> }
+
+@if (_summary is not null)
+{
+    <div class="@(Loading ? "loading" : "")">
+        <section class="hero">
+            <div class="card hero-main">
+                <div class="hero-label">Kaçan ciro · son 30 gün</div>
+                <div class="hero-value">@Fmt.Money(_summary.LostRevenue)</div>
+                <div class="hero-note">
+                    Müşteri istedi, ürün ya da beden yoktu: @Fmt.Int(_summary.LostUnits) adet satış gerçekleşmedi.
+                    Gerçek talebin <strong>@Fmt.Pct(LostShare)</strong>'i karşılanamadı.
+                </div>
+            </div>
+            <div class="tiles">
+                <div class="card tile">
+                    <div class="label">Kurtarılan ciro</div>
+                    <div class="value">@Fmt.Money(_summary.RecoveredRevenue)</div>
+                    <div class="note good">@_summary.ApprovedTransfers onaylı transfer</div>
+                </div>
+                <div class="card tile">
+                    <div class="label">Onay bekleyen öneriler</div>
+                    <div class="value">@_summary.PendingRecommendations</div>
+                    <div class="note">@Fmt.Money(_summary.PendingExpectedRevenue) kurtarılabilir</div>
+                </div>
+                <div class="card tile">
+                    <div class="label">En büyük kayıp kaynağı</div>
+                    <div class="value" style="font-size:18px">@Fmt.SourceName(_summary.BySource.FirstOrDefault()?.Source ?? "-")</div>
+                    <div class="note">@Fmt.Pct(TopSourceShare, "0") pay</div>
+                </div>
+                <div class="card tile">
+                    <div class="label">AI maliyeti · 30 gün</div>
+                    <div class="value">@Fmt.Usd(_summary.AiCostUsd30d)</div>
+                    <div class="note">@Fmt.Int(_summary.AiCalls30d) model çağrısı</div>
+                </div>
+            </div>
+        </section>
+
+        <div class="grid">
+            <section class="card span-8">
+                <h2>Günlük kaçan ciro</h2>
+                <div class="sub">Stoksuz günler × normal talep + online sinyaller</div>
+                <TrendChart Points="_trend" AriaLabel="Günlük kaçan ciro trendi" />
+            </section>
+
+            <section class="card span-4">
+                <h2>Ciro nereden kaçıyor?</h2>
+                <div class="sub">Kayıp sinyalinin kaynağı</div>
+                <SourceSplit Parts="_summary.BySource" />
+            </section>
+
+            <section class="card span-7">
+                <h2>Mağaza haritası</h2>
+                <div class="sub">Daire büyüklüğü kaçan ciroyu, koyuluğu karşılanamayan talep oranını gösterir</div>
+                <StoreMap Stores="_stores" />
+            </section>
+
+            <section class="card span-5">
+                <h2>En çok kaçıran mağazalar</h2>
+                <div class="sub">Kaçan ciro · karşılanamayan talep oranı</div>
+                <HBarList Items="StoreBars" />
+            </section>
+
+            <section class="card span-7">
+                <h2>Beden dağılımı doğru mu?</h2>
+                <div class="sub">Gerçek talep payı − satış payı (yüzde puan). Kırmızı: bu bedeni daha çok göndermeliyiz.</div>
+                <SizeGapHeatmap Points="_sizeCurve" />
+            </section>
+
+            <section class="card span-5">
+                <h2>En çok kaçıran ürünler</h2>
+                <div class="sub">Kaçan ciro · etkilenen mağaza sayısı</div>
+                <HBarList Items="ProductBars" />
+            </section>
+        </div>
+    </div>
+}
+else if (Error is null)
+{
+    <div class="empty">Yükleniyor…</div>
+}
+
+@if (_toast is not null) { <div class="toast">@_toast</div> }
+
+@code {
+    private DashboardSummary? _summary;
+    private List<StoreLostSales> _stores = [];
+    private List<SizeCurvePoint> _sizeCurve = [];
+    private List<ProductLostSales> _products = [];
+    private List<TrendChart.Point> _trend = [];
+    private bool _running;
+    private string? _message;
+    private string? _toast;
+
+    protected override async Task LoadAsync()
+    {
+        var summary = Api.Summary();
+        var stores = Api.Stores();
+        var curve = Api.SizeCurve();
+        var products = Api.Products(8);
+        var trend = Api.Trend();
+        await Task.WhenAll(summary, stores, curve, products, trend);
+
+        _summary = summary.Result;
+        _stores = stores.Result;
+        _sizeCurve = curve.Result;
+        _products = products.Result;
+        _trend = trend.Result.Select(t => new TrendChart.Point(t.Date, t.LostRevenue)).ToList();
+    }
+
+    private decimal LostShare
+    {
+        get
+        {
+            var lost = _stores.Sum(s => s.LostRevenue);
+            var sales = _stores.Sum(s => s.SalesRevenue);
+            return lost + sales == 0 ? 0 : Math.Round(lost * 100 / (lost + sales), 1);
+        }
+    }
+
+    private decimal TopSourceShare =>
+        _summary is null || _summary.LostRevenue == 0 ? 0 : (_summary.BySource.FirstOrDefault()?.LostRevenue ?? 0) * 100 / _summary.LostRevenue;
+
+    private List<HBarList.Item> StoreBars => _stores.Take(8).Select(s => new HBarList.Item(
+        s.StoreName, s.LostRevenue, Fmt.Money(s.LostRevenue),
+        $"{Fmt.MoneyFull(s.LostRevenue)} · talebin {Fmt.Pct(s.LostSharePct)}'i kaçtı",
+        $"{s.RegionName} · {Fmt.Pct(s.LostSharePct)}")).ToList();
+
+    private List<HBarList.Item> ProductBars => _products.Select(p => new HBarList.Item(
+        p.ProductName, p.LostRevenue, Fmt.Money(p.LostRevenue),
+        $"{Fmt.MoneyFull(p.LostRevenue)} · {Fmt.Int(p.LostUnits)} adet · {p.StoresAffected} mağaza",
+        $"{p.CategoryName} · {p.StoresAffected} mağaza")).ToList();
+
+    private async Task RunDetection()
+    {
+        _running = true;
+        _message = null;
+        var (result, error) = await Api.RunDetection();
+        _running = false;
+        if (error is not null) { _message = error; return; }
+
+        await ReloadAsync();
+        await Toast($"Tespit #{result!.RunId} tamamlandı: {result.RecommendationCount} transfer önerisi, {Fmt.Money(result.RecommendedRevenue)} kurtarılabilir.");
+    }
+
+    private async Task Toast(string text)
+    {
+        _toast = text;
+        StateHasChanged();
+        await Task.Delay(4000);
+        _toast = null;
+        StateHasChanged();
+    }
+}

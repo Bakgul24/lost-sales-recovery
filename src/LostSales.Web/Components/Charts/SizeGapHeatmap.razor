@@ -1,0 +1,70 @@
+@* Diverging heatmap: region x size, value = true demand share - sales share (percentage points).
+   Red = demand we under-serve (we should send more of this size), blue = over-served, gray = balanced. *@
+
+<table class="heat" aria-label="Bölge ve bedene göre talep-satış farkı">
+    <thead>
+        <tr>
+            <th class="row">Bölge</th>
+            @foreach (var size in _sizes) { <th>@size</th> }
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var region in _regions)
+        {
+            <tr>
+                <th class="row">@region</th>
+                @foreach (var size in _sizes)
+                {
+                    var p = Points.FirstOrDefault(x => x.RegionName == region && x.SizeCode == size);
+                    if (p is null) { <td class="cell"></td>; continue; }
+                    var (bg, ink) = Color(p.GapPct);
+                    <td class="cell" tabindex="0" style="background:@bg;color:@ink"
+                        data-tip="@($"{region} · {size} beden")"
+                        data-tip-value="@($"Satış payı {Fmt.Pct(p.SalesSharePct)} → gerçek talep {Fmt.Pct(p.TrueDemandSharePct)}")">
+                        @Signed(p.GapPct)
+                    </td>
+                }
+            </tr>
+        }
+    </tbody>
+</table>
+<div class="heat-legend">
+    <span>Fazla stok</span>
+    <span class="ramp">@foreach (var c in Blue.Reverse()) { <span style="background:@c"></span> }<span style="background:@Neutral"></span>@foreach (var c in Red) { <span style="background:@c"></span> }</span>
+    <span>Talep karşılanamıyor (puan)</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<SizeCurvePoint> Points { get; set; } = [];
+
+    // Diverging blue <-> red with a neutral gray midpoint, equal steps per arm
+    private static readonly string[] Blue = ["#b6d5f8", "#6aabf1", "#2370cd", "#0f4a96"];
+    private static readonly string[] Red = ["#f9c9c9", "#f28b8b", "#e04546", "#a92b2c"];
+    private const string Neutral = "var(--diverging-mid)";
+
+    private List<string> _regions = [];
+    private List<string> _sizes = [];
+    private decimal _maxAbs = 1;
+
+    protected override void OnParametersSet()
+    {
+        // Online is the central reference; regions sorted by how badly their size curve is served
+        _regions = Points.Where(p => p.RegionName != "Online")
+            .GroupBy(p => p.RegionName)
+            .OrderByDescending(g => g.Where(p => p.GapPct > 0).Sum(p => p.GapPct))
+            .Select(g => g.Key).ToList();
+        _sizes = Points.OrderBy(p => p.SizeOrder).Select(p => p.SizeCode).Distinct().ToList();
+        _maxAbs = Math.Max(0.5m, Points.Where(p => p.RegionName != "Online").Select(p => Math.Abs(p.GapPct)).DefaultIfEmpty(1).Max());
+    }
+
+    private (string Bg, string Ink) Color(decimal gap)
+    {
+        if (Math.Abs(gap) < 0.25m) return (Neutral, "var(--text)");
+        var step = (int)Math.Min(3, Math.Floor(Math.Abs(gap) / _maxAbs * 4));
+        var bg = gap > 0 ? Red[step] : Blue[step];
+        return (bg, step >= 2 ? "#ffffff" : "#191919");
+    }
+
+    private static string Signed(decimal v) =>
+        (v > 0 ? "+" : v < 0 ? "−" : "") + Math.Abs(v).ToString("0.0", Fmt.Tr);
+}

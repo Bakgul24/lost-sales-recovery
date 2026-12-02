@@ -1,0 +1,92 @@
+@page "/transfers"
+@inherits DashboardPage
+
+<PageTitle>Transfer Önerileri · Kaçan Ciro Kurtarma</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Transfer Önerileri</h1>
+        <p>Stoğu biten mağazaları, aynı ürünü rafta bekleten mağazalarla eşleştirir. Gerekçeyi yapay zekâ yazar, rakamlar algoritmadan gelir.</p>
+    </div>
+    <div class="actions">
+        <select @bind="_status" @bind:after="ReloadAsync" aria-label="Durum">
+            <option value="Pending">Onay bekleyen</option>
+            <option value="Approved">Onaylanan</option>
+            <option value="Rejected">Reddedilen</option>
+            <option value="">Tümü</option>
+        </select>
+    </div>
+</div>
+
+@if (Error is not null) { <div class="error-box">@Error</div> }
+
+@if (Loaded)
+{
+    <div class="grid @(Loading ? "loading" : "")">
+        <section class="card span-12">
+            <h2>@(_items.Count == Limit ? $"En öncelikli {Limit} öneri" : $"{_items.Count} öneri") · @Fmt.Money(_items.Sum(i => i.ExpectedRevenue)) beklenen ciro</h2>
+            <div class="sub">Öncelik sırasına göre. Mağaza müdürleri yalnızca kendi mağazalarını içeren önerileri görür.</div>
+
+            @if (_items.Count == 0) { <div class="empty">Bu filtrede öneri yok.</div> }
+
+            @foreach (var r in _items)
+            {
+                <article class="reco">
+                    <div>
+                        <div class="route">
+                            <span>@r.FromStoreName</span><span class="arrow">→</span><span>@r.ToStoreName</span>
+                        </div>
+                        <div class="product">@r.ProductName · @r.SizeCode beden · @r.ProductCode</div>
+                        @if (!string.IsNullOrWhiteSpace(r.AiReasoning))
+                        {
+                            <div class="why"><span class="tag">Gerekçe</span>@r.AiReasoning</div>
+                        }
+                    </div>
+                    <div class="side">
+                        <div class="gain">@Fmt.Money(r.ExpectedRevenue)</div>
+                        <div class="qty">@r.Qty adet · öncelik @r.PriorityScore.ToString("0", Fmt.Tr)</div>
+                        @if (r.Status == "Pending")
+                        {
+                            <div class="btns">
+                                <button class="btn approve" disabled="@(_busy == r.RecommendationId)" @onclick="() => Decide(r, true)">✓ Onayla</button>
+                                <button class="btn reject" disabled="@(_busy == r.RecommendationId)" @onclick="() => Decide(r, false)">✕ Reddet</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <span class="status @r.Status">@Fmt.StatusName(r.Status)@(r.DecidedBy is null ? "" : $" · {r.DecidedBy}")</span>
+                        }
+                    </div>
+                </article>
+            }
+        </section>
+    </div>
+}
+
+@if (_toast is not null) { <div class="toast">@_toast</div> }
+
+@code {
+    private const int Limit = 100;
+    private string _status = "Pending";
+    private List<RecommendationView> _items = [];
+    private int? _busy;
+    private string? _toast;
+
+    protected override async Task LoadAsync() =>
+        _items = await Api.Recommendations(string.IsNullOrEmpty(_status) ? null : _status, Limit);
+
+    private async Task Decide(RecommendationView r, bool approve)
+    {
+        _busy = r.RecommendationId;
+        var error = await Api.Decide(r.RecommendationId, approve);
+        _busy = null;
+        await ReloadAsync();
+        _toast = error ?? (approve
+            ? $"Onaylandı: {r.Qty} adet {r.ProductName} ({r.SizeCode}) {r.FromStoreName} → {r.ToStoreName}. Transfer emri oluşturuldu."
+            : "Öneri reddedildi.");
+        StateHasChanged();
+        await Task.Delay(4000);
+        _toast = null;
+        StateHasChanged();
+    }
+}

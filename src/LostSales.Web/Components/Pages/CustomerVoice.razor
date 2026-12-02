@@ -1,0 +1,73 @@
+@page "/customer-voice"
+@inherits DashboardPage
+
+<PageTitle>Müşteri Sesi · Kaçan Ciro Kurtarma</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h1>Müşteri Sesi</h1>
+        <p>Şikâyet metinleri ve sitede sonuçsuz kalan aramalar: raporlarda görünmeyen talep.</p>
+    </div>
+    <div class="actions">
+        @if (_message is not null) { <span class="scope-chip">@_message</span> }
+        <button class="btn primary" disabled="@_running" @onclick="Classify">@(_running ? "Sınıflandırılıyor…" : "Yeni şikâyetleri sınıflandır")</button>
+    </div>
+</div>
+
+@if (Error is not null) { <div class="error-box">@Error</div> }
+
+@if (Loaded)
+{
+    <div class="grid @(Loading ? "loading" : "")">
+        <section class="card span-6">
+            <h2>Şikâyet kategorileri</h2>
+            <div class="sub">Serbest metinden yapay zekâ ile sınıflandırıldı · @Fmt.Int(_complaints.Sum(c => c.Count)) şikâyet</div>
+            <HBarList Items="ComplaintBars" />
+            <p class="sub" style="margin-top:14px">
+                Beden bulunamadı şikâyetleri kayıp satış sinyali olarak sayılır: müşteri satın almak istedi ama ürünü bulamadı.
+            </p>
+        </section>
+
+        <section class="card span-6">
+            <h2>Sitede aranıp bulunamayanlar</h2>
+            <div class="sub">Sıfır sonuçlu aramalar · koleksiyon planlaması için talep boşlukları</div>
+            <HBarList Items="GapBars" />
+        </section>
+    </div>
+}
+
+@code {
+    private List<ComplaintSummary> _complaints = [];
+    private List<DemandGap> _gaps = [];
+    private bool _running;
+    private string? _message;
+
+    protected override async Task LoadAsync()
+    {
+        var c = Api.Complaints();
+        var g = Api.DemandGaps(10);
+        await Task.WhenAll(c, g);
+        _complaints = c.Result;
+        _gaps = g.Result;
+    }
+
+    private List<HBarList.Item> ComplaintBars => _complaints.Select(c => new HBarList.Item(
+        Fmt.ComplaintName(c.Category), c.Count, Fmt.Int(c.Count),
+        $"{Fmt.Int(c.Count)} şikâyet · son 7 gün: {c.LastWeek}", $"Son 7 gün: {c.LastWeek}")).ToList();
+
+    private List<HBarList.Item> GapBars => _gaps.Select(g => new HBarList.Item(
+        $"“{g.NormalizedQuery}”", g.SearchCount, Fmt.Int(g.SearchCount),
+        $"{Fmt.Int(g.SearchCount)} arama · son: {g.LastSeen.ToString("d MMMM", Fmt.Tr)}")).ToList();
+
+    private async Task Classify()
+    {
+        _running = true;
+        _message = null;
+        var (result, error) = await Api.ClassifyComplaints();
+        _running = false;
+        _message = error ?? (result!.Processed == 0
+            ? "Sınıflandırılacak yeni şikâyet yok."
+            : $"{result.Processed} şikâyet sınıflandırıldı ({result.ByLlm} yapay zekâ ile).");
+        await ReloadAsync();
+    }
+}

@@ -1,0 +1,24 @@
+@* Horizontal bar list: one series, value at the tip, per-row hover tooltip. *@
+
+<div class="hbars" role="list">
+    @foreach (var item in Items)
+    {
+        <div class="hbar-row" role="listitem" tabindex="0" data-tip="@item.Label" data-tip-value="@item.Tooltip">
+            <div class="name" title="@item.Label">@item.Label @if (item.Detail is not null) { <small>@item.Detail</small> }</div>
+            <div class="hbar-track"><div class="hbar-fill bar-mark" style="width:@Width(item.Value)"></div></div>
+            <div class="val">@item.ValueText</div>
+        </div>
+    }
+</div>
+
+@code {
+    public sealed record Item(string Label, decimal Value, string ValueText, string Tooltip, string? Detail = null);
+
+    [Parameter, EditorRequired] public List<Item> Items { get; set; } = [];
+
+    private string Width(decimal v)
+    {
+        var max = Items.Count == 0 ? 1 : Math.Max(Items.Max(i => i.Value), 0.0001m);
+        return (Math.Max(0, v) / max * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    }
+}

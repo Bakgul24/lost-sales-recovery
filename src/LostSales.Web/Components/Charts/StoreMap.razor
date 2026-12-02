@@ -1,0 +1,49 @@
+@* Bubble map: bubble area ~ lost revenue, fill intensity ~ share of demand lost. Leaflet via JS interop. *@
+@inject IJSRuntime JS
+
+<div id="@_id" class="map" role="img" aria-label="Mağazalara göre kaçan ciro haritası"></div>
+@if (Outside.Count > 0)
+{
+    <div class="map-foot">
+        <span>Haritada gösterilmeyen:</span>
+        @foreach (var s in Outside)
+        {
+            <span class="scope-chip" data-tip="@s.StoreName" data-tip-value="@($"{Fmt.MoneyFull(s.LostRevenue)} · {Fmt.Pct(s.LostSharePct)}")">
+                @s.StoreName · @Fmt.Money(s.LostRevenue)
+            </span>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public List<StoreLostSales> Stores { get; set; } = [];
+
+    private readonly string _id = "map-" + Guid.NewGuid().ToString("N")[..8];
+    private string _renderedKey = "";
+
+    // The Turkish store network is the focus; Gulf stores and the online store are listed below the map
+    private static bool OnMap(StoreLostSales s) =>
+        s.Longitude is < 45 && s.Latitude is > 35 && !s.StoreCode.StartsWith("WEB", StringComparison.Ordinal);
+    private List<StoreLostSales> Outside => Stores.Where(s => !OnMap(s)).ToList();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var key = string.Join(",", Stores.Select(s => $"{s.StoreId}:{s.LostRevenue}"));
+        if (key == _renderedKey) return;
+        _renderedKey = key;
+
+        var data = Stores.Where(OnMap).Select(s => new
+        {
+            name = s.StoreName,
+            lat = s.Latitude,
+            lon = s.Longitude,
+            lost = s.LostRevenue,
+            share = s.LostSharePct,
+            lostText = Fmt.Money(s.LostRevenue),
+            shareText = Fmt.Pct(s.LostSharePct),
+            inBounds = true,
+        });
+        try { await JS.InvokeVoidAsync("lsrMap.render", _id, data); }
+        catch (JSDisconnectedException) { /* circuit closed while rendering */ }
+    }
+}
