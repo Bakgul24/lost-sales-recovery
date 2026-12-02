@@ -33,28 +33,27 @@
   --font-display: "Playfair Display", Georgia, "Times New Roman", serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --page: #0e0e0d;
-    --surface: #1a1a19;
-    --surface-2: #242423;
-    --text: #f3f2ef;
-    --text-2: #a3a29e;
-    --border: rgba(255, 255, 255, 0.09);
-    --grid: #30302e;
-    --axis: #4a4a48;
-    --series-1: #c08e45;
-    --series-2: #00a0a8;
-    --series-3: #8461bb;
-    --series-1-wash: rgba(192, 142, 69, 0.16);
-    --diverging-mid: #383836;
-    --good-text: #53c556;
-    --critical: #e0453f;
-    --critical-text: #f0706a;
-    --accent: #f3f2ef;
-    --accent-ink: #0e0e0d;
-  }
+/* Dark theme: opt-in from the header toggle (light is the default, matching the brand) */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0e0e0d;
+  --surface: #1a1a19;
+  --surface-2: #242423;
+  --text: #f3f2ef;
+  --text-2: #a3a29e;
+  --border: rgba(255, 255, 255, 0.09);
+  --grid: #30302e;
+  --axis: #4a4a48;
+  --series-1: #c08e45;
+  --series-2: #00a0a8;
+  --series-3: #8461bb;
+  --series-1-wash: rgba(192, 142, 69, 0.16);
+  --diverging-mid: #383836;
+  --good-text: #53c556;
+  --critical: #e0453f;
+  --critical-text: #f0706a;
+  --accent: #f3f2ef;
+  --accent-ink: #0e0e0d;
 }
 
 * { box-sizing: border-box; }
@@ -81,7 +80,8 @@ a { color: inherit; }
 }
 .nav a:hover { color: var(--text); }
 .nav a.active { color: var(--text); border-bottom-color: var(--brand-gold); }
-.user-switch { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.theme-toggle { margin-left: auto; }
+.user-switch { display: flex; align-items: center; gap: 8px; }
 .user-switch label { font-size: 12px; color: var(--text-2); }
 select, .btn {
   border: 1px solid var(--border); background: var(--surface); color: var(--text);
@@ -176,7 +176,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 24px 16px 48px; }
 .map-foot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--text-2); }
 .leaflet-tooltip { font: 12px/1.4 var(--font); }
 .map .leaflet-tile-pane { filter: grayscale(1) contrast(.85) brightness(1.06); opacity: .75; }
-@media (prefers-color-scheme: dark) { .map .leaflet-tile-pane { filter: grayscale(1) invert(1) contrast(.8) brightness(.9); opacity: .6; } }
+[data-theme="dark"] .map .leaflet-tile-pane { filter: grayscale(1) invert(1) contrast(.8) brightness(.9); opacity: .6; }
 
 /* Tables */
 .table-wrap { overflow-x: auto; }

@@ -78,6 +78,16 @@
     }
   });
 
+  // ---------- Theme toggle (light default, dark opt-in, remembered per browser) ----------
+  window.lsrTheme = {
+    toggle() {
+      const dark = document.documentElement.dataset.theme !== "dark";
+      if (dark) document.documentElement.dataset.theme = "dark";
+      else delete document.documentElement.dataset.theme;
+      localStorage.setItem("lsr-theme", dark ? "dark" : "light");
+    },
+  };
+
   // ---------- Store map (Leaflet) ----------
   const maps = {};
   window.lsrMap = {

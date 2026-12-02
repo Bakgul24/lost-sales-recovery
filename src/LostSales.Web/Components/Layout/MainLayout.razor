@@ -14,6 +14,7 @@
         <NavLink href="customer-voice">Müşteri Sesi</NavLink>
         <NavLink href="ai-cost">AI Maliyeti</NavLink>
     </nav>
+    <button class="btn theme-toggle" type="button" onclick="lsrTheme.toggle()" title="Açık / koyu tema" aria-label="Açık / koyu tema">◐ Tema</button>
     <div class="user-switch">
         <label for="user">Görüntüleyen</label>
         <select id="user" value="@Session.UserName" @onchange="OnUserChanged">
