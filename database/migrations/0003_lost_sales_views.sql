@@ -2,8 +2,9 @@
   0003 - Lost sales analytical layer
 
   Method (stockout-based lost sales):
-    A SKU is "out of stock" in a store on day D if the closing stock of D-1 was 0.
-    Baseline demand = average units sold per *in-stock* day over the previous 28 days.
+    A SKU is "out of stock" in a store on day D if it opened and closed at 0 with no sales.
+    Baseline demand = average units sold per *in-stock* day over the previous 56 days (min. 14 days),
+    carried forward during long stockouts.
     Lost units on a stockout day = baseline demand.
 
   These views are also the "data definitions" an AI assistant can safely query.
@@ -46,23 +47,37 @@ WITH daily AS (
     ) s ON s.SaleDate = i.SnapshotDate AND s.StoreId = i.StoreId AND s.VariantId = i.VariantId
 ),
 flagged AS (
+    -- Out of stock for the whole day: nothing at open, nothing received and sold, nothing at close.
+    -- (A morning delivery to an empty shelf is NOT a stockout day.) This keeps the estimate conservative.
     SELECT *,
-        CASE WHEN OpeningQty = 0 THEN 1 ELSE 0 END AS IsStockout,
-        CASE WHEN OpeningQty > 0 THEN 1 ELSE 0 END AS IsInStock
+        CASE WHEN OpeningQty = 0 AND ClosingQty = 0 AND UnitsSold = 0 THEN 1 ELSE 0 END AS IsStockout,
+        CASE WHEN OpeningQty = 0 AND ClosingQty = 0 AND UnitsSold = 0 THEN 0 ELSE 1 END AS IsInStock
     FROM daily
     WHERE OpeningQty IS NOT NULL
+),
+windowed AS (
+    SELECT *,
+        SUM(CASE WHEN IsInStock = 1 THEN UnitsSold ELSE 0 END)
+            OVER (PARTITION BY StoreId, VariantId ORDER BY BusinessDate ROWS BETWEEN 56 PRECEDING AND 1 PRECEDING) AS InStockUnits56,
+        SUM(IsInStock)
+            OVER (PARTITION BY StoreId, VariantId ORDER BY BusinessDate ROWS BETWEEN 56 PRECEDING AND 1 PRECEDING) AS InStockDays56
+    FROM flagged
+),
+rated AS (
+    -- Average units per in-stock day over the previous 56 days (excludes today).
+    -- Requires >= 14 in-stock days: short histories overstate demand for slow movers
+    -- (a single unit that sold on day 2 is not a 0.5-units-a-day SKU).
+    SELECT *,
+        CAST(CASE WHEN InStockDays56 >= 14 THEN InStockUnits56 * 1.0 / InStockDays56 END AS DECIMAL(10,3)) AS RawBaseline
+    FROM windowed
 )
 SELECT
-    BusinessDate, StoreId, VariantId, OpeningQty, ClosingQty, UnitsSold, IsStockout,
-    -- Average units per in-stock day over the previous 28 days (excludes today)
-    CAST(
-        SUM(CASE WHEN IsInStock = 1 THEN UnitsSold ELSE 0 END)
-            OVER (PARTITION BY StoreId, VariantId ORDER BY BusinessDate ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING)
-        * 1.0 /
-        NULLIF(SUM(IsInStock)
-            OVER (PARTITION BY StoreId, VariantId ORDER BY BusinessDate ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING), 0)
-    AS DECIMAL(10,3)) AS BaselineDailyDemand
-FROM flagged;
+    BusinessDate, StoreId, VariantId, OpeningQty, ClosingQty, UnitsSold, IsStockout, InStockDays56,
+    -- During long stockouts the window runs out of in-stock days: carry the last known demand forward
+    LAST_VALUE(RawBaseline) IGNORE NULLS
+        OVER (PARTITION BY StoreId, VariantId ORDER BY BusinessDate ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+        AS BaselineDailyDemand
+FROM rated;
 GO
 
 /* Current position per store x SKU (latest snapshot) - input for the transfer planner */
