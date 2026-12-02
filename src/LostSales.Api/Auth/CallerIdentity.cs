@@ -4,7 +4,7 @@ namespace LostSales.Api.Auth;
 
 /// <summary>
 /// Demo authentication, kept deliberately simple:
-///   X-Api-Key: &lt;service key&gt;   -> system identity (n8n, schedulers)
+///   X-Api-Key: &lt;service key&gt;   -> system identity (schedulers, integrations)
 ///   X-User: &lt;user name&gt;         -> application user; SQL row-level security filters their data
 /// In production this would be replaced by Entra ID / OIDC with the same user-to-store mapping.
 /// </summary>

@@ -23,7 +23,7 @@ public sealed record DetectionResult(
 
 /// <summary>
 /// One end-to-end run: detect lost sales -> plan transfers -> explain the top ones -> save.
-/// Triggered nightly by the Worker or on demand by n8n / the API.
+/// Triggered nightly by the Worker or on demand through the API.
 /// </summary>
 public sealed class DetectionService(
     ILostSalesRepository repository,

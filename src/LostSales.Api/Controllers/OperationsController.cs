@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace LostSales.Api.Controllers;
 
-/// <summary>Operational endpoints used by n8n: trigger runs, triage complaints, monitor AI cost.</summary>
+/// <summary>Operational endpoints: trigger runs, triage complaints, monitor AI cost.</summary>
 [ApiController]
 [Route("api")]
 public sealed class OperationsController(
@@ -17,7 +17,7 @@ public sealed class OperationsController(
     public async Task<ActionResult<DetectionResult>> RunDetection(CancellationToken ct)
     {
         if (!IsHqOrSystem()) return HqOnly();
-        return await detection.RunAsync(HttpContext.Caller().UserName == "system" ? "n8n" : "Manual", ct);
+        return await detection.RunAsync(HttpContext.Caller().UserName == "system" ? "Api" : "Manual", ct);
     }
 
     [HttpGet("detection/runs")]

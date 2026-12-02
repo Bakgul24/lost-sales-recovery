@@ -1,6 +1,6 @@
 namespace LostSales.Core.ReadModels;
 
-// Read models returned by the API and shown on the dashboard. Shapes are flat on purpose (JSON-friendly, n8n-friendly).
+// Read models returned by the API and shown on the dashboard. Shapes are flat on purpose (JSON-friendly).
 
 public sealed record DashboardSummary(
     int? RunId, DateTime? PeriodStart, DateTime? PeriodEnd,

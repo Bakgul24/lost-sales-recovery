@@ -1,8 +1,7 @@
 # Local infrastructure for Lost Sales Recovery.
 # Usage:
 #   cp .env.example .env
-#   docker compose up -d                         # test environment (default)
-#   docker compose --profile automation up -d    # + n8n
+#   docker compose up -d
 
 services:
   sqlserver:
@@ -22,23 +21,5 @@ services:
       timeout: 5s
       retries: 10
 
-  n8n:
-    image: n8nio/n8n:1.88.0
-    container_name: lsr-n8n
-    profiles: ["automation"]
-    environment:
-      GENERIC_TIMEZONE: Europe/Istanbul
-      TZ: Europe/Istanbul
-      N8N_SECURE_COOKIE: "false"
-      LSR_API_BASE_URL: http://host.docker.internal:5080
-    ports:
-      - "5678:5678"
-    volumes:
-      - n8ndata:/home/node/.n8n
-      - ./n8n/workflows:/workflows:ro
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
 volumes:
   sqldata:
-  n8ndata:

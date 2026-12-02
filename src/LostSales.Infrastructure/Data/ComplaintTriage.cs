@@ -5,7 +5,7 @@ namespace LostSales.Infrastructure.Data;
 
 public sealed record TriageResult(int Processed, int ByLlm, IReadOnlyDictionary<string, int> ByCategory);
 
-/// <summary>Classifies complaints that have not been classified yet (batch, triggered by n8n or the API).</summary>
+/// <summary>Classifies complaints that have not been classified yet (batch, triggered through the API or the dashboard).</summary>
 public sealed class ComplaintTriage(SqlConnectionFactory factory, IComplaintClassifier classifier)
 {
     public async Task<TriageResult> ClassifyPendingAsync(int limit, CancellationToken ct = default)

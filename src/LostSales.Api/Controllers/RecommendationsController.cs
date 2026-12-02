@@ -22,7 +22,7 @@ public sealed class RecommendationsController(RecommendationStore store) : Contr
     public async Task<ActionResult<RecommendationView>> Get(int id, CancellationToken ct) =>
         await store.GetAsync(HttpContext.Caller().Context, id, ct) is { } r ? r : NotFound();
 
-    /// <summary>Approve: creates the transfer order. Called from the n8n approval message or the dashboard.</summary>
+    /// <summary>Approve: creates the transfer order. Called from the dashboard.</summary>
     [HttpPost("{id:int}/approve")]
     public Task<IActionResult> Approve(int id, [FromBody] DecisionRequest? body, CancellationToken ct) => Decide(id, true, body, ct);
 
