@@ -377,7 +377,8 @@ public sealed class RetailSimulator(string connectionString, int days = 120)
                              ("StoreId", typeof(int)), ("Body", typeof(string)));
         string[] sources = ["CallCenter", "Web", "Social"];
 
-        foreach (var u in unmet.Take(260))
+        // Sample across the whole period, not just the first days
+        foreach (var u in unmet.OrderBy(_ => _rng.Next()).Take(260))
         {
             var text = string.Format(Pick(sizeTemplates), ReferenceData.Stores[u.StoreIndex].Name, u.Variant.Product.Name,
                                      ReferenceData.Sizes[u.Variant.SizeIndex]);

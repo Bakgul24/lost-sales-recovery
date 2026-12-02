@@ -12,9 +12,10 @@ public sealed partial class KeywordComplaintClassifier : IComplaintClassifier
     [
         (ComplaintCategory.SizeUnavailable, ["beden yok", "bedeni", "bedenim", "beden bulamadım", "beden gelmiyor", "büyük beden"]),
         (ComplaintCategory.GiftCard,        ["hediye kart", "bakiye"]),
+        // Quality before Return: "ilk yıkamada çekti, iade almıyorlar" is a quality problem first
+        (ComplaintCategory.Quality,         ["yıkama", "çekti", "söküldü", "tüylen", "soldu", "eridi"]),
         (ComplaintCategory.Return,          ["iade", "ücreti", "para iadesi"]),
         (ComplaintCategory.Delivery,        ["kargo", "sipariş", "teslim", "yanlış beden gönder"]),
-        (ComplaintCategory.Quality,         ["yıkama", "çekti", "söküldü", "tüylen", "soldu", "eridi"]),
         (ComplaintCategory.Loyalty,         ["doğum günü", "indirim"]),
         (ComplaintCategory.Stockout,        ["stok", "tükendi", "kalmadı"]),
     ];

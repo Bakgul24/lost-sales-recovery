@@ -21,6 +21,10 @@ public static class DependencyInjection
     {
         services.AddSingleton(new SqlConnectionFactory(ConnectionStrings.Resolve(config.GetConnectionString("LostSales"))));
         services.AddSingleton<ILostSalesRepository, LostSalesRepository>();
+        services.AddSingleton<DashboardQueries>();
+        services.AddSingleton<RecommendationStore>();
+        services.AddSingleton<ComplaintTriage>();
+        services.AddSingleton<UserDirectory>();
 
         services.AddSingleton(config.GetSection("Planner").Get<TransferPlannerOptions>() ?? new TransferPlannerOptions());
         services.AddSingleton<TransferPlanner>();

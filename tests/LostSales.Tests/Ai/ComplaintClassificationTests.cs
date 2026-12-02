@@ -35,6 +35,7 @@ public class ComplaintClassificationTests
     [InlineData("İade ettiğim ürünün ücreti 15 gündür kartıma yatmadı.", ComplaintCategory.Return, null)]
     [InlineData("Online siparişte yanlış beden gönderildi.", ComplaintCategory.Delivery, null)]
     [InlineData("Aldığım gömlek ilk yıkamada çekti.", ComplaintCategory.Quality, null)]
+    [InlineData("Aldığım gömlek ilk yıkamada çekti, iade almıyorlar.", ComplaintCategory.Quality, null)]
     [InlineData("Doğum günü indirimim hesabıma tanımlanmadı.", ComplaintCategory.Loyalty, null)]
     [InlineData("Mağaza çalışanları çok ilgiliydi, teşekkürler.", ComplaintCategory.Other, null)]
     public async Task Keyword_classifier_handles_common_complaints(string text, string category, string? size)
