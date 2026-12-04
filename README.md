@@ -122,7 +122,7 @@ a deliberate slight over-estimate (stores +8.5%, online +4%).
 
 To keep cost predictable, only the 30 highest-priority recommendations per run go to the model (`Detection:MaxLlmExplanationsPerRun`);
 the rest use the template. Every call goes through `MeteredChatClient`, a `DelegatingChatClient` that writes tokens,
-USD cost, latency and success to `analytics.AiUsageLog`. The AI cost page and the weekly report both read from it.
+USD cost, latency and success to `analytics.AiUsageLog`. The weekly report reads from it, and `GET /api/ai/usage` exposes it.
 Default model: Claude Haiku 5.5.
 
 ### 4. Access control
@@ -187,7 +187,7 @@ Then:
 4. Download **Haftalık rapor (PDF)**.
 
 An Anthropic API key is optional (`ANTHROPIC_API_KEY` environment variable or `Ai:ApiKey`). Without it, reasoning and
-complaint classification use the deterministic fallbacks and the AI cost page stays at $0.
+complaint classification use the deterministic fallbacks and logged AI cost stays at $0.
 
 ```bash
 dotnet test                                                     # planner, classifier and prompt tests

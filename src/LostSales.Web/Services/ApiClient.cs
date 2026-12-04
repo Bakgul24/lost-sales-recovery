@@ -80,7 +80,6 @@ public sealed class ApiClient(HttpClient http, TokenSource tokens)
         Get<List<RecommendationView>>($"api/recommendations?top={top}{(status is null ? "&status=" : $"&status={status}")}", ct);
     public Task<List<ComplaintSummary>> Complaints(CancellationToken ct = default) => Get<List<ComplaintSummary>>("api/complaints/summary", ct);
     public Task<List<DemandGap>> DemandGaps(int top, CancellationToken ct = default) => Get<List<DemandGap>>($"api/insights/demand-gaps?top={top}", ct);
-    public Task<List<AiUsageByFeature>> AiUsage(int days, CancellationToken ct = default) => Get<List<AiUsageByFeature>>($"api/ai/usage?days={days}", ct);
     public Task<List<DetectionRunView>> Runs(CancellationToken ct = default) => Get<List<DetectionRunView>>("api/detection/runs?top=10", ct);
 
     /// <returns>null on success, otherwise a user-facing error message.</returns>
